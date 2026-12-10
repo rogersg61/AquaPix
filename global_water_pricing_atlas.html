@@ -1,0 +1,1261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AquaPix 2026 — Global Water & Pricing Map</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Pixel Art Typography (Press Start 2P + Silkscreen + VT323) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Silkscreen:wght@400;700&family=VT323&display=swap" rel="stylesheet">
+  <!-- D3.js & TopoJSON -->
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <script src="https://unpkg.com/topojson-client@3"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            pixel: ['"Silkscreen"', 'monospace'],
+            title: ['"Press Start 2P"', 'monospace'],
+            mono: ['"VT323"', 'monospace'],
+          },
+          colors: {
+            abyss: '#0c1926',
+            lake: '#132a3e',
+            panel: '#152738',
+            peach: '#f7d5b8',
+            blossom: '#f48fb1',
+            autumn: '#f97316',
+            aqua: '#5eead4',
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+    body, html {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #0b1824;
+      color: #fff3e6;
+      image-rendering: pixelated;
+    }
+    .selectable-text {
+      user-select: text;
+    }
+
+    /* 16-Bit Pixel Scrollbar */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0d1b28;
+      border-left: 2px solid #2b455c;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #e98a57;
+      border: 2px solid #0d1b28;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #f4a261;
+    }
+
+    /* Crisp Choropleth Map Paths (Unchanged smooth vector map, styled to harmonize with pixel UI) */
+    .country-path {
+      transition: fill 0.3s ease, stroke 0.15s ease, stroke-width 0.15s ease;
+      cursor: pointer;
+    }
+    .country-path:hover {
+      stroke: #fff3e6 !important;
+      stroke-width: 1.5px !important;
+      filter: brightness(1.16);
+    }
+    .country-selected {
+      stroke: #f97316 !important;
+      stroke-width: 2.2px !important;
+      filter: drop-shadow(0 0 6px rgba(249, 115, 22, 0.85));
+    }
+    .graticule {
+      fill: none;
+      stroke: rgba(148, 210, 219, 0.14);
+      stroke-width: 0.7px;
+    }
+
+    /* Cozy 16-Bit Pixel-Art UI Window Frame (Inspired by Sunset Mountain Lake & Autumn Palette) */
+    .pixel-box {
+      background-color: #16293a;
+      border: 3px solid #f2cba5;
+      box-shadow:
+        inset -3px -3px 0px #0c1824,
+        inset 3px 3px 0px #274661,
+        0 0 0 3px #09121b,
+        6px 6px 0px rgba(6, 12, 18, 0.85);
+      border-radius: 0px !important;
+    }
+
+    .pixel-subbox {
+      background-color: #0f1e2c;
+      border: 2px solid #355875;
+      box-shadow: inset 2px 2px 0px #08111a;
+      border-radius: 0px !important;
+    }
+
+    /* Pixel Art Beveled Button */
+    .pixel-btn {
+      background-color: #1f3950;
+      color: #f9e3cc;
+      border: 2px solid #3f6687;
+      box-shadow:
+        inset -2px -2px 0px #10202e,
+        inset 2px 2px 0px #33597a;
+      transition: transform 0.05s steps(1), background-color 0.1s steps(1);
+      border-radius: 0px !important;
+    }
+    .pixel-btn:hover {
+      background-color: #294a66;
+      border-color: #f2cba5;
+      color: #ffffff;
+    }
+    .pixel-btn:active {
+      transform: translate(2px, 2px);
+      box-shadow: inset 2px 2px 0px #0d1924;
+    }
+
+    /* Active Autumn/Coral Pixel Button */
+    .pixel-btn-active {
+      background-color: #e76f51 !important;
+      color: #120b07 !important;
+      border: 2px solid #ffd8b1 !important;
+      box-shadow:
+        inset -2px -2px 0px #9e3d24,
+        inset 2px 2px 0px #f4a261 !important;
+      font-weight: 700;
+    }
+
+    /* Pixel Teal/Lake Accent Button */
+    .pixel-btn-teal {
+      background-color: #2a9d8f;
+      color: #061816;
+      border: 2px solid #99f6e4;
+      box-shadow:
+        inset -2px -2px 0px #18635a,
+        inset 2px 2px 0px #5eead4;
+      font-weight: 700;
+    }
+    .pixel-btn-teal:hover {
+      background-color: #38b2a3;
+    }
+    .pixel-btn-teal:active {
+      transform: translate(2px, 2px);
+    }
+
+    /* Pixel Input Field */
+    .pixel-input {
+      background-color: #0b1621;
+      border: 2px solid #486e8e;
+      box-shadow: inset 2px 2px 0px #050b11;
+      color: #fff3e6;
+      border-radius: 0px !important;
+    }
+    .pixel-input:focus {
+      border-color: #f4a261;
+      outline: none;
+    }
+
+    /* Pixel Typing Dots */
+    @keyframes pixelBlink {
+      0%, 100% { opacity: 1; transform: translateY(0); }
+      50% { opacity: 0.25; transform: translateY(-2px); }
+    }
+    .typing-dot {
+      animation: pixelBlink 0.9s infinite steps(2);
+    }
+    .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+    .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+
+    /* Pixel Dithered Sky/Lake Ambient Backdrop behind Globe */
+    .pixel-backdrop {
+      background:
+        linear-gradient(180deg,
+          #1d2e42 0%,
+          #162a3d 30%,
+          #102334 62%,
+          #0a1826 100%);
+    }
+    .pixel-scanlines {
+      background-image: repeating-linear-gradient(
+        to bottom,
+        rgba(255, 232, 204, 0.025) 0px,
+        rgba(255, 232, 204, 0.025) 2px,
+        transparent 2px,
+        transparent 6px
+      );
+    }
+  </style>
+</head>
+<body class="relative w-full h-full font-pixel antialiased">
+
+  <!-- Ambient Pixel-Lake Background (Map remains crisp vector above this) -->
+  <div class="fixed inset-0 pointer-events-none z-0 pixel-backdrop"></div>
+  <div class="fixed inset-0 pointer-events-none z-0 pixel-scanlines"></div>
+
+  <!-- Interactive Map SVG Container (Map & Globe preserved cleanly) -->
+  <div id="map-container" class="fixed inset-0 z-10 w-full h-full cursor-grab active:cursor-grabbing">
+    <svg id="world-map" class="w-full h-full block"></svg>
+  </div>
+
+  <!-- Top Navigation & Control Header -->
+  <header class="fixed top-3 left-3 right-3 z-30 flex flex-wrap items-center justify-between gap-2.5 pointer-events-none">
+    
+    <!-- Brand & Pixel Water-Drop Emblem -->
+    <div class="pixel-box px-3.5 py-2 flex items-center gap-3 pointer-events-auto">
+      <!-- 16x16 Pixel Art Water Drop & Mountain Crest SVG -->
+      <div class="w-9 h-9 bg-[#0d1b28] border-2 border-[#f2cba5] flex items-center justify-center shrink-0">
+        <svg class="w-6 h-6" viewBox="0 0 16 16" shape-rendering="crispEdges">
+          <rect x="7" y="1" width="2" height="2" fill="#99f6e4"/>
+          <rect x="6" y="3" width="4" height="2" fill="#5eead4"/>
+          <rect x="5" y="5" width="6" height="2" fill="#2dd4bf"/>
+          <rect x="4" y="7" width="8" height="3" fill="#0d9488"/>
+          <rect x="4" y="10" width="8" height="2" fill="#0f766e"/>
+          <rect x="5" y="12" width="6" height="2" fill="#115e59"/>
+          <rect x="6" y="6" width="1" height="3" fill="#ffffff"/>
+          <rect x="7" y="5" width="1" height="1" fill="#ffffff"/>
+        </svg>
+      </div>
+      <div>
+        <h1 class="font-title text-[11px] sm:text-xs tracking-tight text-[#fff3e6] leading-snug">
+          AQUA<span class="text-[#f4a261]">ATLAS</span> <span class="text-[#5eead4]">'26</span>
+        </h1>
+        <p class="text-[11px] text-[#a9c7df] hidden sm:block tracking-wide">Freshwater &amp; 0.33L Price Quest</p>
+      </div>
+    </div>
+
+    <!-- Metric Selector Tabs -->
+    <div class="pixel-box p-1.5 flex items-center gap-1.5 overflow-x-auto max-w-full pointer-events-auto" id="metric-tabs">
+      <button data-metric="price" class="metric-btn pixel-btn pixel-btn-active px-2.5 py-1.5 text-[11px] whitespace-nowrap">
+        Water Price (0.33L, USD)
+      </button>
+      <button data-metric="totalFreshWater" class="metric-btn pixel-btn px-2.5 py-1.5 text-[11px] whitespace-nowrap">
+        Total Fresh Water (m³)
+      </button>
+      <button data-metric="freshWaterPerCapita" class="metric-btn pixel-btn px-2.5 py-1.5 text-[11px] whitespace-nowrap">
+        Per Capita (m³/person)
+      </button>
+      <button data-metric="pctGlobalFreshwater" class="metric-btn pixel-btn px-2.5 py-1.5 text-[11px] whitespace-nowrap">
+        % Global Freshwater
+      </button>
+    </div>
+
+    <!-- Right Controls: Search + Globe/Flat Switcher -->
+    <div class="flex items-center gap-2 pointer-events-auto">
+      <!-- Country Search -->
+      <div class="relative">
+        <div class="pixel-box flex items-center px-2.5 py-1.5 w-44 sm:w-56">
+          <!-- Pixel Magnifier Icon -->
+          <svg class="w-4 h-4 mr-2 shrink-0" viewBox="0 0 16 16" shape-rendering="crispEdges">
+            <rect x="4" y="2" width="5" height="2" fill="#f2cba5"/>
+            <rect x="2" y="4" width="2" height="5" fill="#f2cba5"/>
+            <rect x="9" y="4" width="2" height="5" fill="#f2cba5"/>
+            <rect x="4" y="9" width="5" height="2" fill="#f2cba5"/>
+            <rect x="10" y="10" width="2" height="2" fill="#e76f51"/>
+            <rect x="12" y="12" width="2" height="2" fill="#e76f51"/>
+          </svg>
+          <input id="country-search" type="text" placeholder="Find country..." autocomplete="off"
+                 class="bg-transparent border-none outline-none text-xs text-[#fff3e6] placeholder-[#7fa1bd] w-full selectable-text font-pixel" />
+          <button id="clear-search" class="hidden text-[#f4a261] hover:text-white ml-1 text-xs font-bold px-1">X</button>
+        </div>
+        <!-- Search Dropdown Results -->
+        <div id="search-results" class="hidden absolute right-0 mt-1.5 w-64 max-h-64 overflow-y-auto pixel-box py-1 z-50 divide-y-2 divide-[#243e54]"></div>
+      </div>
+
+      <!-- Projection Mode Toggle (Globe vs Flat) -->
+      <div class="pixel-box p-1 flex items-center gap-1">
+        <button id="btn-mode-globe" class="pixel-btn pixel-btn-active px-2.5 py-1.5 text-[11px] flex items-center gap-1.5">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" shape-rendering="crispEdges">
+            <rect x="5" y="1" width="6" height="2" fill="currentColor"/>
+            <rect x="3" y="3" width="2" height="2" fill="currentColor"/>
+            <rect x="11" y="3" width="2" height="2" fill="currentColor"/>
+            <rect x="1" y="5" width="2" height="6" fill="currentColor"/>
+            <rect x="13" y="5" width="2" height="6" fill="currentColor"/>
+            <rect x="5" y="7" width="6" height="2" fill="currentColor"/>
+            <rect x="7" y="3" width="2" height="10" fill="currentColor"/>
+            <rect x="3" y="11" width="2" height="2" fill="currentColor"/>
+            <rect x="11" y="11" width="2" height="2" fill="currentColor"/>
+            <rect x="5" y="13" width="6" height="2" fill="currentColor"/>
+          </svg>
+          <span>GLOBE</span>
+        </button>
+        <button id="btn-mode-flat" class="pixel-btn px-2.5 py-1.5 text-[11px] flex items-center gap-1.5">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" shape-rendering="crispEdges">
+            <rect x="1" y="3" width="14" height="2" fill="currentColor"/>
+            <rect x="1" y="5" width="2" height="6" fill="currentColor"/>
+            <rect x="5" y="5" width="2" height="6" fill="currentColor"/>
+            <rect x="9" y="5" width="2" height="6" fill="currentColor"/>
+            <rect x="13" y="5" width="2" height="6" fill="currentColor"/>
+            <rect x="1" y="11" width="14" height="2" fill="currentColor"/>
+          </svg>
+          <span>FLAT</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Floating Pixel Tooltip on Hover -->
+  <div id="map-tooltip" class="fixed z-40 pointer-events-none hidden pixel-box px-3 py-2 text-xs">
+    <div class="flex items-center justify-between gap-4 mb-1">
+      <span id="tooltip-country" class="font-bold text-[#fff3e6] text-xs uppercase tracking-wide">Country</span>
+      <span id="tooltip-rank" class="text-[10px] px-1.5 py-0.5 bg-[#e76f51] text-[#120b07] font-bold border border-[#ffd8b1]">#1</span>
+    </div>
+    <div class="text-[#9ec1dc] text-[10px]" id="tooltip-metric-label">Water Price (0.33L Bottle, USD)</div>
+    <div class="text-lg font-mono text-[#5eead4] leading-tight mt-0.5" id="tooltip-value">$0.00</div>
+  </div>
+
+  <!-- Left Side Country Profile Inspector Card -->
+  <aside id="country-inspector" class="fixed left-3 top-20 z-30 w-80 max-w-[calc(100vw-1.5rem)] pixel-box p-3.5 transition-all duration-200 transform -translate-x-[125%] opacity-0">
+    <div class="flex items-start justify-between gap-2 pb-2.5 border-b-2 border-[#355875]">
+      <div>
+        <div class="flex items-center gap-1.5">
+          <span class="inline-block w-2.5 h-2.5 bg-[#f4a261] border border-[#fff3e6]"></span>
+          <span class="text-[10px] uppercase tracking-wider font-bold text-[#f4a261]">Nation Scroll</span>
+        </div>
+        <h2 id="inspector-name" class="text-sm font-bold text-[#fff3e6] mt-1 uppercase tracking-wide">Brazil</h2>
+      </div>
+      <button id="close-inspector" class="pixel-btn px-2 py-1 text-xs font-bold" title="Close Profile">
+        X
+      </button>
+    </div>
+
+    <!-- 4 Metrics Grid -->
+    <div class="grid grid-cols-1 gap-2 mt-3">
+      <!-- Metric 1: Price -->
+      <div class="pixel-subbox p-2.5 flex items-center justify-between">
+        <div>
+          <div class="text-[10px] text-[#9ec1dc]">Water Price (0.33L Bottle)</div>
+          <div id="insp-price" class="text-xl font-mono text-[#f4a261] leading-none mt-1">$0.65</div>
+        </div>
+        <span id="insp-price-rank" class="text-[10px] px-2 py-1 bg-[#1e374d] border border-[#486e8e] text-[#f2cba5]">Rank #45</span>
+      </div>
+
+      <!-- Metric 2: Total Fresh Water -->
+      <div class="pixel-subbox p-2.5 flex items-center justify-between">
+        <div>
+          <div class="text-[10px] text-[#9ec1dc]">Total Fresh Water</div>
+          <div id="insp-total" class="text-xl font-mono text-[#5eead4] leading-none mt-1">5.66T m³</div>
+        </div>
+        <span id="insp-total-rank" class="text-[10px] px-2 py-1 bg-[#1e374d] border border-[#486e8e] text-[#f2cba5]">Rank #1</span>
+      </div>
+
+      <!-- Metric 3: Fresh Water Per Capita -->
+      <div class="pixel-subbox p-2.5 flex items-center justify-between">
+        <div>
+          <div class="text-[10px] text-[#9ec1dc]">Fresh Water Per Capita</div>
+          <div id="insp-capita" class="text-xl font-mono text-[#99f6e4] leading-none mt-1">27,014.99 m³</div>
+        </div>
+        <span id="insp-capita-rank" class="text-[10px] px-2 py-1 bg-[#1e374d] border border-[#486e8e] text-[#f2cba5]">Rank #20</span>
+      </div>
+
+      <!-- Metric 4: % of Global Freshwater -->
+      <div class="pixel-subbox p-2.5 flex items-center justify-between">
+        <div>
+          <div class="text-[10px] text-[#9ec1dc]">% of Global Freshwater</div>
+          <div id="insp-pct" class="text-xl font-mono text-[#f48fb1] leading-none mt-1">13.28%</div>
+        </div>
+        <span id="insp-pct-rank" class="text-[10px] px-2 py-1 bg-[#1e374d] border border-[#486e8e] text-[#f2cba5]">Rank #1</span>
+      </div>
+    </div>
+
+    <!-- Ask AI Buddy about this country -->
+    <button id="ask-buddy-country" class="mt-3 w-full py-2 px-3 pixel-btn pixel-btn-teal text-[11px] flex items-center justify-center gap-2">
+      <span>▶</span>
+      <span id="ask-buddy-country-label">Ask PandaBuddy about Brazil</span>
+    </button>
+  </aside>
+
+  <!-- Bottom Left: Stepped Pixel Color Legend -->
+  <div class="fixed bottom-3 left-3 z-30 pixel-box p-3 w-72 sm:w-80 pointer-events-auto">
+    <div class="flex items-center justify-between mb-2">
+      <span id="legend-title" class="text-[11px] font-bold text-[#fff3e6]">Water Price (0.33L, USD)</span>
+      <div class="flex items-center gap-1.5">
+        <span class="w-3 h-3 inline-block border-2 border-[#486e8e]" style="background-color: #1e293b;"></span>
+        <span class="text-[10px] text-[#9ec1dc]">No Data</span>
+      </div>
+    </div>
+    <!-- Stepped Pixel Blocks Bar -->
+    <div id="legend-gradient" class="h-3.5 w-full border-2 border-[#09121b] mb-1.5 grid grid-cols-6"></div>
+    <!-- Tick Labels -->
+    <div class="flex justify-between text-sm font-mono text-[#f2cba5]" id="legend-ticks">
+      <span>$0.12</span>
+      <span>$0.85</span>
+      <span>$2.10</span>
+      <span>$4.58</span>
+    </div>
+  </div>
+
+  <!-- Bottom Center: Pixel Navigation Controls (Zoom, Reset, Auto-Spin) -->
+  <div class="fixed bottom-3 left-1/2 -translate-x-1/2 z-30 hidden md:flex items-center gap-1.5 pixel-box p-1.5">
+    <button id="btn-zoom-in" class="pixel-btn px-2.5 py-1 text-xs font-bold" title="Zoom In">+</button>
+    <button id="btn-zoom-out" class="pixel-btn px-2.5 py-1 text-xs font-bold" title="Zoom Out">-</button>
+    <button id="btn-reset-view" class="pixel-btn px-2.5 py-1 text-[11px]" title="Reset View">RESET</button>
+    <div id="spin-divider" class="h-5 w-[2px] bg-[#355875] mx-0.5"></div>
+    <button id="btn-auto-spin" class="pixel-btn pixel-btn-teal px-2.5 py-1 text-[11px] flex items-center gap-1.5" title="Toggle Globe Auto-Rotation">
+      <span id="spin-icon" class="inline-block">↻</span>
+      <span id="spin-label">SPIN: ON</span>
+    </button>
+  </div>
+
+  <!-- Floating AI Buddy Trigger Button (Bottom Right) — Pixel Panda Water Guide -->
+  <button id="toggle-buddy-btn" class="fixed bottom-3 right-3 z-40 pixel-box px-3.5 py-2.5 flex items-center gap-3 hover:border-[#f4a261] transition-colors group">
+    <div class="relative">
+      <!-- 16x16 Pixel Art Panda Avatar -->
+      <div class="w-9 h-9 bg-[#233d52] border-2 border-[#f2cba5] flex items-center justify-center">
+        <svg class="w-7 h-7" viewBox="0 0 16 16" shape-rendering="crispEdges">
+          <!-- Ears -->
+          <rect x="2" y="2" width="3" height="3" fill="#111827"/>
+          <rect x="11" y="2" width="3" height="3" fill="#111827"/>
+          <!-- White Head -->
+          <rect x="3" y="4" width="10" height="8" fill="#fffaf0"/>
+          <rect x="4" y="12" width="8" height="2" fill="#fffaf0"/>
+          <!-- Eye Patches -->
+          <rect x="4" y="6" width="3" height="3" fill="#111827"/>
+          <rect x="9" y="6" width="3" height="3" fill="#111827"/>
+          <!-- Aqua Pixel Eyes -->
+          <rect x="5" y="7" width="1" height="1" fill="#5eead4"/>
+          <rect x="10" y="7" width="1" height="1" fill="#5eead4"/>
+          <!-- Nose & Blush -->
+          <rect x="7" y="9" width="2" height="1" fill="#111827"/>
+          <rect x="3" y="9" width="1" height="1" fill="#f48fb1"/>
+          <rect x="12" y="9" width="1" height="1" fill="#f48fb1"/>
+        </svg>
+      </div>
+      <span class="absolute -top-1 -right-1 w-2.5 h-2.5 bg-[#5eead4] border border-[#09121b]"></span>
+    </div>
+    <div class="text-left">
+      <div class="text-xs font-bold text-[#fff3e6] group-hover:text-[#f4a261]">AQUABUDDY</div>
+      <div class="text-[10px] text-[#9ec1dc]">Water-Only Spirit</div>
+    </div>
+  </button>
+
+  <!-- Collapsible AquaBuddy Pixel RPG Dialog Drawer -->
+  <section id="buddy-drawer" class="fixed bottom-20 right-3 z-40 w-[22rem] sm:w-96 max-w-[calc(100vw-1.5rem)] h-[30rem] max-h-[calc(100vh-7rem)] pixel-box flex flex-col overflow-hidden transition-all duration-200 transform translate-y-6 opacity-0 pointer-events-none">
+    
+    <!-- Drawer Header -->
+    <div class="px-3.5 py-2.5 bg-[#0f1e2c] border-b-2 border-[#355875] flex items-center justify-between shrink-0">
+      <div class="flex items-center gap-2.5">
+        <div class="w-7 h-7 bg-[#233d52] border-2 border-[#f2cba5] flex items-center justify-center">
+          <svg class="w-5 h-5" viewBox="0 0 16 16" shape-rendering="crispEdges">
+            <rect x="2" y="2" width="3" height="3" fill="#111827"/>
+            <rect x="11" y="2" width="3" height="3" fill="#111827"/>
+            <rect x="3" y="4" width="10" height="8" fill="#fffaf0"/>
+            <rect x="4" y="6" width="3" height="3" fill="#111827"/>
+            <rect x="9" y="6" width="3" height="3" fill="#111827"/>
+            <rect x="5" y="7" width="1" height="1" fill="#5eead4"/>
+            <rect x="10" y="7" width="1" height="1" fill="#5eead4"/>
+            <rect x="7" y="9" width="2" height="1" fill="#111827"/>
+          </svg>
+        </div>
+        <div>
+          <h3 class="text-xs font-bold text-[#fff3e6] flex items-center gap-1.5">
+            AQUABUDDY
+            <span class="text-[9px] uppercase px-1.5 py-0.5 bg-[#2a9d8f] text-[#051815] font-bold">WATER AI</span>
+          </h3>
+          <p class="text-[10px] text-[#9ec1dc]">Ask water &amp; 0.33L price questions</p>
+        </div>
+      </div>
+      <button id="close-buddy-btn" class="pixel-btn px-2 py-0.5 text-xs font-bold">X</button>
+    </div>
+
+    <!-- Chat Messages Container -->
+    <div id="chat-messages" class="flex-1 overflow-y-auto p-3 space-y-3 text-xs selectable-text bg-[#122231]">
+      <!-- Welcome Message -->
+      <div class="flex items-start gap-2.5">
+        <div class="w-6 h-6 bg-[#233d52] border-2 border-[#5eead4] flex items-center justify-center text-[11px] shrink-0 mt-0.5">💧</div>
+        <div class="pixel-subbox px-3 py-2 text-[#f9e3cc] leading-relaxed">
+          Greetings traveler! I'm <strong class="text-[#5eead4]">AquaBuddy</strong>. I answer <strong>only water-related</strong> questions—global freshwater reserves, <strong class="text-[#f4a261]">0.33L bottled water prices</strong> across 186 countries, rivers, oceans, and conservation!
+        </div>
+      </div>
+    </div>
+
+    <!-- Quick Prompt Chips -->
+    <div class="px-2.5 py-2 border-t-2 border-[#355875] bg-[#0d1a26] flex gap-1.5 overflow-x-auto shrink-0">
+      <button class="quick-prompt pixel-btn shrink-0 px-2 py-1 text-[10px]">
+        Priciest 0.33L water?
+      </button>
+      <button class="quick-prompt pixel-btn shrink-0 px-2 py-1 text-[10px]">
+        Canada vs. Brazil water
+      </button>
+      <button class="quick-prompt pixel-btn shrink-0 px-2 py-1 text-[10px]">
+        Top per-capita nations?
+      </button>
+      <button class="quick-prompt pixel-btn shrink-0 px-2 py-1 text-[10px]">
+        How to save freshwater?
+      </button>
+    </div>
+
+    <!-- Chat Input Form -->
+    <form id="chat-form" class="p-2.5 bg-[#0f1e2c] border-t-2 border-[#355875] flex items-center gap-2 shrink-0">
+      <input id="chat-input" type="text" placeholder="Ask a water question..." autocomplete="off"
+             class="flex-1 pixel-input px-2.5 py-1.5 text-xs font-pixel selectable-text" />
+      <button id="chat-send-btn" type="submit" class="pixel-btn pixel-btn-active px-3 py-1.5 text-xs shrink-0 disabled:opacity-50">
+        SEND
+      </button>
+    </form>
+  </section>
+
+  <script>
+    // =========================================================================
+    // 1. EMBEDDED DATASET (186 COUNTRIES / TERRITORIES)
+    // =========================================================================
+    const WATER_DATA = {"Brazil":{"price":0.65,"totalFreshWater":5661000000000.0,"freshWaterPerCapita":27014.99,"pctGlobalFreshwater":13.28},"Russia":{"price":0.39,"totalFreshWater":4312000000000.0,"freshWaterPerCapita":29789.96,"pctGlobalFreshwater":10.11},"Canada":{"price":1.7,"totalFreshWater":2850000000000.0,"freshWaterPerCapita":74529.55,"pctGlobalFreshwater":6.68},"United States":{"price":2.05,"totalFreshWater":2818000000000.0,"freshWaterPerCapita":8486.7,"pctGlobalFreshwater":6.61},"China":{"price":0.3,"totalFreshWater":2812900000000.0,"freshWaterPerCapita":1991.63,"pctGlobalFreshwater":6.6},"Colombia":{"price":0.62,"totalFreshWater":2145000000000.0,"freshWaterPerCapita":41904.21,"pctGlobalFreshwater":5.03},"Indonesia":{"price":0.33,"totalFreshWater":2018700000000.0,"freshWaterPerCapita":7294.1,"pctGlobalFreshwater":4.73},"Peru":{"price":0.5,"totalFreshWater":1641000000000.0,"freshWaterPerCapita":49493.48,"pctGlobalFreshwater":3.85},"India":{"price":0.18,"totalFreshWater":1446000000000.0,"freshWaterPerCapita":1022.48,"pctGlobalFreshwater":3.39},"Myanmar":{"price":null,"totalFreshWater":1002800000000.0,"freshWaterPerCapita":18783.56,"pctGlobalFreshwater":2.35},"DR Congo":{"price":null,"totalFreshWater":900000000000.0,"freshWaterPerCapita":9077.25,"pctGlobalFreshwater":2.11},"Chile":{"price":1.08,"totalFreshWater":885000000000.0,"freshWaterPerCapita":45486.47,"pctGlobalFreshwater":2.08},"Venezuela":{"price":0.99,"totalFreshWater":805000000000.0,"freshWaterPerCapita":28507.86,"pctGlobalFreshwater":1.89},"Papua New Guinea":{"price":null,"totalFreshWater":801000000000.0,"freshWaterPerCapita":79996.84,"pctGlobalFreshwater":1.88},"Malaysia":{"price":0.43,"totalFreshWater":580000000000.0,"freshWaterPerCapita":16918.3,"pctGlobalFreshwater":1.36},"Australia":{"price":2.24,"totalFreshWater":492000000000.0,"freshWaterPerCapita":19154.84,"pctGlobalFreshwater":1.15},"Philippines":{"price":0.38,"totalFreshWater":479000000000.0,"freshWaterPerCapita":4235.15,"pctGlobalFreshwater":1.12},"Ecuador":{"price":0.66,"totalFreshWater":442400000000.0,"freshWaterPerCapita":25019.15,"pctGlobalFreshwater":1.04},"Japan":{"price":0.76,"totalFreshWater":430000000000.0,"freshWaterPerCapita":3421.34,"pctGlobalFreshwater":1.01},"Mexico":{"price":0.86,"totalFreshWater":409000000000.0,"freshWaterPerCapita":3204.12,"pctGlobalFreshwater":0.96},"Norway":{"price":2.69,"totalFreshWater":382000000000.0,"freshWaterPerCapita":70631.92,"pctGlobalFreshwater":0.9},"Vietnam":{"price":0.3,"totalFreshWater":359420000000.0,"freshWaterPerCapita":3632.89,"pctGlobalFreshwater":0.84},"Madagascar":{"price":null,"totalFreshWater":337000000000.0,"freshWaterPerCapita":11350.21,"pctGlobalFreshwater":0.79},"New Zealand":{"price":2.08,"totalFreshWater":327000000000.0,"freshWaterPerCapita":63975.9,"pctGlobalFreshwater":0.77},"Bolivia":{"price":0.67,"totalFreshWater":303500000000.0,"freshWaterPerCapita":25424.38,"pctGlobalFreshwater":0.71},"Argentina":{"price":1.05,"totalFreshWater":292000000000.0,"freshWaterPerCapita":6444.17,"pctGlobalFreshwater":0.68},"Cameroon":{"price":null,"totalFreshWater":273000000000.0,"freshWaterPerCapita":10142.76,"pctGlobalFreshwater":0.64},"Guyana":{"price":null,"totalFreshWater":241000000000.0,"freshWaterPerCapita":295530.74,"pctGlobalFreshwater":0.57},"Turkey":{"price":0.48,"totalFreshWater":227000000000.0,"freshWaterPerCapita":2697.65,"pctGlobalFreshwater":0.53},"Guinea":{"price":null,"totalFreshWater":226000000000.0,"freshWaterPerCapita":16483.7,"pctGlobalFreshwater":0.53},"Thailand":{"price":0.35,"totalFreshWater":224510000000.0,"freshWaterPerCapita":3130.05,"pctGlobalFreshwater":0.53},"Republic of the Congo":{"price":null,"totalFreshWater":222000000000.0,"freshWaterPerCapita":37677.04,"pctGlobalFreshwater":0.52},"Nigeria":{"price":0.23,"totalFreshWater":221000000000.0,"freshWaterPerCapita":1011.31,"pctGlobalFreshwater":0.52},"France":{"price":2.15,"totalFreshWater":200000000000.0,"freshWaterPerCapita":2947.99,"pctGlobalFreshwater":0.47},"Liberia":{"price":null,"totalFreshWater":200000000000.0,"freshWaterPerCapita":38027.71,"pctGlobalFreshwater":0.47},"Nepal":{"price":0.17,"totalFreshWater":198200000000.0,"freshWaterPerCapita":6724.34,"pctGlobalFreshwater":0.46},"Laos":{"price":null,"totalFreshWater":190400000000.0,"freshWaterPerCapita":25546.09,"pctGlobalFreshwater":0.45},"Italy":{"price":1.24,"totalFreshWater":182500000000.0,"freshWaterPerCapita":3086.25,"pctGlobalFreshwater":0.43},"Sweden":{"price":2.08,"totalFreshWater":171000000000.0,"freshWaterPerCapita":16417.35,"pctGlobalFreshwater":0.4},"Gabon":{"price":null,"totalFreshWater":164000000000.0,"freshWaterPerCapita":69002.6,"pctGlobalFreshwater":0.38},"Sierra Leone":{"price":null,"totalFreshWater":160000000000.0,"freshWaterPerCapita":19766.26,"pctGlobalFreshwater":0.38},"Nicaragua":{"price":null,"totalFreshWater":156210000000.0,"freshWaterPerCapita":23508.82,"pctGlobalFreshwater":0.37},"Angola":{"price":null,"totalFreshWater":148000000000.0,"freshWaterPerCapita":4285.83,"pctGlobalFreshwater":0.35},"United Kingdom":{"price":1.63,"totalFreshWater":145000000000.0,"freshWaterPerCapita":2163.33,"pctGlobalFreshwater":0.34},"Central African Republic":{"price":null,"totalFreshWater":141000000000.0,"freshWaterPerCapita":27581.62,"pctGlobalFreshwater":0.33},"Panama":{"price":1.28,"totalFreshWater":136600000000.0,"freshWaterPerCapita":31435.5,"pctGlobalFreshwater":0.32},"Iran":{"price":0.81,"totalFreshWater":128500000000.0,"freshWaterPerCapita":1452.71,"pctGlobalFreshwater":0.3},"Ethiopia":{"price":null,"totalFreshWater":122000000000.0,"freshWaterPerCapita":998.87,"pctGlobalFreshwater":0.29},"Cambodia":{"price":null,"totalFreshWater":120600000000.0,"freshWaterPerCapita":7104.86,"pctGlobalFreshwater":0.28},"Paraguay":{"price":null,"totalFreshWater":117000000000.0,"freshWaterPerCapita":17504.01,"pctGlobalFreshwater":0.27},"Costa Rica":{"price":1.64,"totalFreshWater":113000000000.0,"freshWaterPerCapita":22332.07,"pctGlobalFreshwater":0.27},"Spain":{"price":1.69,"totalFreshWater":111200000000.0,"freshWaterPerCapita":2345.21,"pctGlobalFreshwater":0.26},"Guatemala":{"price":null,"totalFreshWater":109200000000.0,"freshWaterPerCapita":6205.02,"pctGlobalFreshwater":0.26},"Germany":{"price":2.69,"totalFreshWater":107000000000.0,"freshWaterPerCapita":1286.12,"pctGlobalFreshwater":0.25},"Finland":{"price":1.85,"totalFreshWater":107000000000.0,"freshWaterPerCapita":19310.53,"pctGlobalFreshwater":0.25},"Bangladesh":{"price":0.15,"totalFreshWater":105000000000.0,"freshWaterPerCapita":626.27,"pctGlobalFreshwater":0.25},"Mozambique":{"price":null,"totalFreshWater":100300000000.0,"freshWaterPerCapita":3163.26,"pctGlobalFreshwater":0.24},"Suriname":{"price":null,"totalFreshWater":99000000000.0,"freshWaterPerCapita":160221.14,"pctGlobalFreshwater":0.23},"Uruguay":{"price":1.69,"totalFreshWater":92200000000.0,"freshWaterPerCapita":27144.03,"pctGlobalFreshwater":0.22},"Honduras":{"price":null,"totalFreshWater":90660000000.0,"freshWaterPerCapita":8810.6,"pctGlobalFreshwater":0.21},"Tanzania":{"price":null,"totalFreshWater":84000000000.0,"freshWaterPerCapita":1336.93,"pctGlobalFreshwater":0.2},"Zambia":{"price":null,"totalFreshWater":80200000000.0,"freshWaterPerCapita":4091.08,"pctGlobalFreshwater":0.19},"Bhutan":{"price":null,"totalFreshWater":78000000000.0,"freshWaterPerCapita":100587.79,"pctGlobalFreshwater":0.18},"Ivory Coast":{"price":null,"totalFreshWater":76840000000.0,"freshWaterPerCapita":2592.47,"pctGlobalFreshwater":0.18},"North Korea":{"price":null,"totalFreshWater":67000000000.0,"freshWaterPerCapita":2554.08,"pctGlobalFreshwater":0.16},"South Korea":{"price":0.8,"totalFreshWater":64850000000.0,"freshWaterPerCapita":1252.67,"pctGlobalFreshwater":0.15},"Kazakhstan":{"price":0.48,"totalFreshWater":64350000000.0,"freshWaterPerCapita":3259.28,"pctGlobalFreshwater":0.15},"Tajikistan":{"price":null,"totalFreshWater":63460000000.0,"freshWaterPerCapita":6367.07,"pctGlobalFreshwater":0.15},"Mali":{"price":null,"totalFreshWater":60000000000.0,"freshWaterPerCapita":2679.93,"pctGlobalFreshwater":0.14},"Georgia":{"price":0.43,"totalFreshWater":58130000000.0,"freshWaterPerCapita":15674.34,"pctGlobalFreshwater":0.14},"Greece":{"price":0.55,"totalFreshWater":58000000000.0,"freshWaterPerCapita":5487.64,"pctGlobalFreshwater":0.14},"Ukraine":{"price":0.43,"totalFreshWater":55100000000.0,"freshWaterPerCapita":1243.83,"pctGlobalFreshwater":0.13},"Pakistan":{"price":0.23,"totalFreshWater":55000000000.0,"freshWaterPerCapita":229.67,"pctGlobalFreshwater":0.13},"Austria":{"price":2.66,"totalFreshWater":55000000000.0,"freshWaterPerCapita":6141.27,"pctGlobalFreshwater":0.13},"Poland":{"price":1.57,"totalFreshWater":53600000000.0,"freshWaterPerCapita":1449.37,"pctGlobalFreshwater":0.13},"Sri Lanka":{"price":0.39,"totalFreshWater":52800000000.0,"freshWaterPerCapita":2383.1,"pctGlobalFreshwater":0.12},"Ireland":{"price":1.92,"totalFreshWater":49000000000.0,"freshWaterPerCapita":9735.43,"pctGlobalFreshwater":0.11},"Kyrgyzstan":{"price":null,"totalFreshWater":48930000000.0,"freshWaterPerCapita":7141.79,"pctGlobalFreshwater":0.11},"Afghanistan":{"price":null,"totalFreshWater":47150000000.0,"freshWaterPerCapita":1178.74,"pctGlobalFreshwater":0.11},"South Africa":{"price":0.75,"totalFreshWater":44800000000.0,"freshWaterPerCapita":728.42,"pctGlobalFreshwater":0.11},"Solomon Islands":{"price":null,"totalFreshWater":44700000000.0,"freshWaterPerCapita":58615.96,"pctGlobalFreshwater":0.1},"Romania":{"price":1.65,"totalFreshWater":42380000000.0,"freshWaterPerCapita":2216.29,"pctGlobalFreshwater":0.1},"Switzerland":{"price":4.58,"totalFreshWater":40400000000.0,"freshWaterPerCapita":4641.25,"pctGlobalFreshwater":0.09},"Uganda":{"price":null,"totalFreshWater":39000000000.0,"freshWaterPerCapita":849.47,"pctGlobalFreshwater":0.09},"Cuba":{"price":1.33,"totalFreshWater":38120000000.0,"freshWaterPerCapita":3427.39,"pctGlobalFreshwater":0.09},"Portugal":{"price":1.26,"totalFreshWater":38000000000.0,"freshWaterPerCapita":3667.31,"pctGlobalFreshwater":0.09},"Croatia":{"price":1.96,"totalFreshWater":37700000000.0,"freshWaterPerCapita":9719.05,"pctGlobalFreshwater":0.09},"Bosnia and Herzegovina":{"price":1.04,"totalFreshWater":35500000000.0,"freshWaterPerCapita":10940.22,"pctGlobalFreshwater":0.08},"Iraq":{"price":0.2,"totalFreshWater":35200000000.0,"freshWaterPerCapita":817.25,"pctGlobalFreshwater":0.08},"Mongolia":{"price":null,"totalFreshWater":34800000000.0,"freshWaterPerCapita":10284.48,"pctGlobalFreshwater":0.08},"Belarus":{"price":0.43,"totalFreshWater":34000000000.0,"freshWaterPerCapita":3654.9,"pctGlobalFreshwater":0.08},"Ghana":{"price":null,"totalFreshWater":30300000000.0,"freshWaterPerCapita":931.77,"pctGlobalFreshwater":0.07},"Morocco":{"price":0.36,"totalFreshWater":29000000000.0,"freshWaterPerCapita":784.75,"pctGlobalFreshwater":0.07},"Fiji":{"price":null,"totalFreshWater":28550000000.0,"freshWaterPerCapita":31143.95,"pctGlobalFreshwater":0.07},"Albania":{"price":0.84,"totalFreshWater":26900000000.0,"freshWaterPerCapita":9567.28,"pctGlobalFreshwater":0.06},"South Sudan":{"price":null,"totalFreshWater":26000000000.0,"freshWaterPerCapita":2392.83,"pctGlobalFreshwater":0.06},"Equatorial Guinea":{"price":null,"totalFreshWater":26000000000.0,"freshWaterPerCapita":14782.92,"pctGlobalFreshwater":0.06},"Senegal":{"price":null,"totalFreshWater":25800000000.0,"freshWaterPerCapita":1498.18,"pctGlobalFreshwater":0.06},"Dominican Republic":{"price":null,"totalFreshWater":23500000000.0,"freshWaterPerCapita":2112.65,"pctGlobalFreshwater":0.06},"Bulgaria":{"price":0.87,"totalFreshWater":21000000000.0,"freshWaterPerCapita":3053.33,"pctGlobalFreshwater":0.05},"Kenya":{"price":0.49,"totalFreshWater":20700000000.0,"freshWaterPerCapita":388.96,"pctGlobalFreshwater":0.05},"Slovenia":{"price":1.95,"totalFreshWater":18670000000.0,"freshWaterPerCapita":8856.4,"pctGlobalFreshwater":0.04},"Latvia":{"price":1.22,"totalFreshWater":16940000000.0,"freshWaterPerCapita":8989.17,"pctGlobalFreshwater":0.04},"Uzbekistan":{"price":0.26,"totalFreshWater":16340000000.0,"freshWaterPerCapita":477.17,"pctGlobalFreshwater":0.04},"Malawi":{"price":null,"totalFreshWater":16140000000.0,"freshWaterPerCapita":805.1,"pctGlobalFreshwater":0.04},"Guinea-Bissau":{"price":null,"totalFreshWater":16000000000.0,"freshWaterPerCapita":7771.36,"pctGlobalFreshwater":0.04},"El Salvador":{"price":null,"totalFreshWater":15630000000.0,"freshWaterPerCapita":2498.49,"pctGlobalFreshwater":0.04},"Lithuania":{"price":1.75,"totalFreshWater":15460000000.0,"freshWaterPerCapita":5519.77,"pctGlobalFreshwater":0.04},"Belize":{"price":null,"totalFreshWater":15260000000.0,"freshWaterPerCapita":38599.1,"pctGlobalFreshwater":0.04},"Chad":{"price":null,"totalFreshWater":15000000000.0,"freshWaterPerCapita":841.36,"pctGlobalFreshwater":0.04},"Czechia":{"price":1.35,"totalFreshWater":13150000000.0,"freshWaterPerCapita":1251.69,"pctGlobalFreshwater":0.03},"Haiti":{"price":null,"totalFreshWater":13007000000.0,"freshWaterPerCapita":1143.51,"pctGlobalFreshwater":0.03},"Estonia":{"price":2.06,"totalFreshWater":12710000000.0,"freshWaterPerCapita":9549.7,"pctGlobalFreshwater":0.03},"Slovakia":{"price":1.52,"totalFreshWater":12600000000.0,"freshWaterPerCapita":2313.1,"pctGlobalFreshwater":0.03},"Burkina Faso":{"price":null,"totalFreshWater":12500000000.0,"freshWaterPerCapita":568.3,"pctGlobalFreshwater":0.03},"Zimbabwe":{"price":null,"totalFreshWater":12260000000.0,"freshWaterPerCapita":776.09,"pctGlobalFreshwater":0.03},"Belgium":{"price":2.59,"totalFreshWater":12000000000.0,"freshWaterPerCapita":1035.72,"pctGlobalFreshwater":0.03},"Togo":{"price":null,"totalFreshWater":11500000000.0,"freshWaterPerCapita":1295.28,"pctGlobalFreshwater":0.03},"Algeria":{"price":0.22,"totalFreshWater":11247000000.0,"freshWaterPerCapita":251.27,"pctGlobalFreshwater":0.03},"Netherlands":{"price":2.55,"totalFreshWater":11000000000.0,"freshWaterPerCapita":627.39,"pctGlobalFreshwater":0.03},"Jamaica":{"price":null,"totalFreshWater":10823000000.0,"freshWaterPerCapita":3814.03,"pctGlobalFreshwater":0.03},"Benin":{"price":null,"totalFreshWater":10300000000.0,"freshWaterPerCapita":767.89,"pctGlobalFreshwater":0.02},"Burundi":{"price":null,"totalFreshWater":10060000000.0,"freshWaterPerCapita":775.91,"pctGlobalFreshwater":0.02},"Vanuatu":{"price":null,"totalFreshWater":10000000000.0,"freshWaterPerCapita":32693.84,"pctGlobalFreshwater":0.02},"Rwanda":{"price":null,"totalFreshWater":9500000000.0,"freshWaterPerCapita":711.33,"pctGlobalFreshwater":0.02},"Brunei":{"price":null,"totalFreshWater":8500000000.0,"freshWaterPerCapita":18816.92,"pctGlobalFreshwater":0.02},"Serbia":{"price":1.37,"totalFreshWater":8407000000.0,"freshWaterPerCapita":1230.11,"pctGlobalFreshwater":0.02},"Timor-Leste":{"price":null,"totalFreshWater":8215000000.0,"freshWaterPerCapita":6084.56,"pctGlobalFreshwater":0.02},"Azerbaijan":{"price":0.36,"totalFreshWater":8115000000.0,"freshWaterPerCapita":800.47,"pctGlobalFreshwater":0.02},"Syria":{"price":null,"totalFreshWater":7132000000.0,"freshWaterPerCapita":329.74,"pctGlobalFreshwater":0.02},"Puerto Rico":{"price":null,"totalFreshWater":7100000000.0,"freshWaterPerCapita":2176.12,"pctGlobalFreshwater":0.02},"Armenia":{"price":0.57,"totalFreshWater":6859000000.0,"freshWaterPerCapita":2315.43,"pctGlobalFreshwater":0.02},"Namibia":{"price":null,"totalFreshWater":6160000000.0,"freshWaterPerCapita":2191.74,"pctGlobalFreshwater":0.01},"Somalia":{"price":null,"totalFreshWater":6000000000.0,"freshWaterPerCapita":347.39,"pctGlobalFreshwater":0.01},"Hungary":{"price":1.07,"totalFreshWater":6000000000.0,"freshWaterPerCapita":617.93,"pctGlobalFreshwater":0.01},"Denmark":{"price":2.92,"totalFreshWater":6000000000.0,"freshWaterPerCapita":1024.46,"pctGlobalFreshwater":0.01},"North Macedonia":{"price":1.13,"totalFreshWater":5400000000.0,"freshWaterPerCapita":2939.39,"pctGlobalFreshwater":0.01},"Lesotho":{"price":null,"totalFreshWater":5230000000.0,"freshWaterPerCapita":2312.58,"pctGlobalFreshwater":0.01},"Lebanon":{"price":null,"totalFreshWater":4800000000.0,"freshWaterPerCapita":839.44,"pctGlobalFreshwater":0.01},"Tunisia":{"price":0.28,"totalFreshWater":4195000000.0,"freshWaterPerCapita":348.17,"pctGlobalFreshwater":0.01},"Sudan":{"price":null,"totalFreshWater":4000000000.0,"freshWaterPerCapita":83.22,"pctGlobalFreshwater":0.01},"Trinidad and Tobago":{"price":null,"totalFreshWater":3840000000.0,"freshWaterPerCapita":2807.92,"pctGlobalFreshwater":0.01},"Niger":{"price":null,"totalFreshWater":3500000000.0,"freshWaterPerCapita":142.84,"pctGlobalFreshwater":0.01},"Gambia":{"price":null,"totalFreshWater":3000000000.0,"freshWaterPerCapita":1164.59,"pctGlobalFreshwater":0.01},"Eritrea":{"price":null,"totalFreshWater":2800000000.0,"freshWaterPerCapita":835.78,"pctGlobalFreshwater":0.01},"Mauritius":{"price":0.59,"totalFreshWater":2751000000.0,"freshWaterPerCapita":2172.41,"pctGlobalFreshwater":0.01},"Eswatini":{"price":null,"totalFreshWater":2640000000.0,"freshWaterPerCapita":2187.98,"pctGlobalFreshwater":0.01},"Saudi Arabia":{"price":0.26,"totalFreshWater":2400000000.0,"freshWaterPerCapita":77.96,"pctGlobalFreshwater":0.01},"Botswana":{"price":null,"totalFreshWater":2400000000.0,"freshWaterPerCapita":999.4,"pctGlobalFreshwater":0.01},"Sao Tome and Principe":{"price":null,"totalFreshWater":2180000000.0,"freshWaterPerCapita":9821.55,"pctGlobalFreshwater":0.01},"Yemen":{"price":null,"totalFreshWater":2100000000.0,"freshWaterPerCapita":56.54,"pctGlobalFreshwater":0.0},"Moldova":{"price":0.61,"totalFreshWater":1620000000.0,"freshWaterPerCapita":624.08,"pctGlobalFreshwater":0.0},"Turkmenistan":{"price":null,"totalFreshWater":1405000000.0,"freshWaterPerCapita":198.11,"pctGlobalFreshwater":0.0},"Oman":{"price":0.28,"totalFreshWater":1400000000.0,"freshWaterPerCapita":311.08,"pctGlobalFreshwater":0.0},"Comoros":{"price":null,"totalFreshWater":1200000000.0,"freshWaterPerCapita":1466.68,"pctGlobalFreshwater":0.0},"Egypt":{"price":0.12,"totalFreshWater":1000000000.0,"freshWaterPerCapita":9.01,"pctGlobalFreshwater":0.0},"Luxembourg":{"price":3.4,"totalFreshWater":1000000000.0,"freshWaterPerCapita":1562.34,"pctGlobalFreshwater":0.0},"Cyprus":{"price":0.93,"totalFreshWater":780000000.0,"freshWaterPerCapita":592.12,"pctGlobalFreshwater":0.0},"Israel":{"price":2.2,"totalFreshWater":750000000.0,"freshWaterPerCapita":80.03,"pctGlobalFreshwater":0.0},"Libya":{"price":0.18,"totalFreshWater":700000000.0,"freshWaterPerCapita":98.11,"pctGlobalFreshwater":0.0},"Bahamas":{"price":null,"totalFreshWater":700000000.0,"freshWaterPerCapita":1766.01,"pctGlobalFreshwater":0.0},"Jordan":{"price":0.38,"totalFreshWater":682000000.0,"freshWaterPerCapita":61.63,"pctGlobalFreshwater":0.0},"Singapore":{"price":1.15,"totalFreshWater":600000000.0,"freshWaterPerCapita":110.02,"pctGlobalFreshwater":0.0},"Mauritania":{"price":null,"totalFreshWater":400000000.0,"freshWaterPerCapita":84.48,"pctGlobalFreshwater":0.0},"Andorra":{"price":null,"totalFreshWater":315600000.0,"freshWaterPerCapita":4027.36,"pctGlobalFreshwater":0.0},"Djibouti":{"price":null,"totalFreshWater":300000000.0,"freshWaterPerCapita":267.56,"pctGlobalFreshwater":0.0},"Cape Verde":{"price":null,"totalFreshWater":300000000.0,"freshWaterPerCapita":580.67,"pctGlobalFreshwater":0.0},"Saint Lucia":{"price":null,"totalFreshWater":300000000.0,"freshWaterPerCapita":1680.47,"pctGlobalFreshwater":0.0},"Grenada":{"price":null,"totalFreshWater":200000000.0,"freshWaterPerCapita":1713.97,"pctGlobalFreshwater":0.0},"Dominica":{"price":null,"totalFreshWater":200000000.0,"freshWaterPerCapita":2976.1,"pctGlobalFreshwater":0.0},"United Arab Emirates":{"price":0.6,"totalFreshWater":150000000.0,"freshWaterPerCapita":15.67,"pctGlobalFreshwater":0.0},"Saint Vincent and the Grenadines":{"price":null,"totalFreshWater":100000000.0,"freshWaterPerCapita":972.37,"pctGlobalFreshwater":0.0},"Barbados":{"price":null,"totalFreshWater":80000000.0,"freshWaterPerCapita":283.54,"pctGlobalFreshwater":0.0},"Qatar":{"price":0.36,"totalFreshWater":56000000.0,"freshWaterPerCapita":22.36,"pctGlobalFreshwater":0.0},"Antigua and Barbuda":{"price":null,"totalFreshWater":52000000.0,"freshWaterPerCapita":563.08,"pctGlobalFreshwater":0.0},"Malta":{"price":1.56,"totalFreshWater":50500000.0,"freshWaterPerCapita":97.39,"pctGlobalFreshwater":0.0},"Maldives":{"price":null,"totalFreshWater":30000000.0,"freshWaterPerCapita":58.12,"pctGlobalFreshwater":0.0},"Saint Kitts and Nevis":{"price":null,"totalFreshWater":24000000.0,"freshWaterPerCapita":513.23,"pctGlobalFreshwater":0.0},"Nauru":{"price":null,"totalFreshWater":10000000.0,"freshWaterPerCapita":854.04,"pctGlobalFreshwater":0.0},"Bahrain":{"price":0.33,"totalFreshWater":4000000.0,"freshWaterPerCapita":2.66,"pctGlobalFreshwater":0.0},"Iceland":{"price":null,"totalFreshWater":null,"freshWaterPerCapita":456351.34,"pctGlobalFreshwater":null},"Montenegro":{"price":1.54,"totalFreshWater":null,"freshWaterPerCapita":null,"pctGlobalFreshwater":null},"Hong Kong":{"price":1.13,"totalFreshWater":null,"freshWaterPerCapita":null,"pctGlobalFreshwater":null},"Taiwan":{"price":0.65,"totalFreshWater":null,"freshWaterPerCapita":null,"pctGlobalFreshwater":null},"Palestine":{"price":0.59,"totalFreshWater":null,"freshWaterPerCapita":null,"pctGlobalFreshwater":null},"Kuwait":{"price":0.42,"totalFreshWater":null,"freshWaterPerCapita":null,"pctGlobalFreshwater":null}};
+
+    // Country Name Alias Mapping (TopoJSON feature.properties.name -> WATER_DATA key)
+    const COUNTRY_ALIASES = {
+      "United States of America": "United States",
+      "Dem. Rep. Congo": "DR Congo",
+      "Congo": "Republic of the Congo",
+      "Dominican Rep.": "Dominican Republic",
+      "Central African Rep.": "Central African Republic",
+      "Bosnia and Herz.": "Bosnia and Herzegovina",
+      "S. Sudan": "South Sudan",
+      "Eq. Guinea": "Equatorial Guinea",
+      "Solomon Is.": "Solomon Islands",
+      "Côte d'Ivoire": "Ivory Coast",
+      "eSwatini": "Eswatini",
+      "Macedonia": "North Macedonia",
+      "Czech Rep.": "Czechia",
+      "Czechia": "Czechia",
+      "Trinidad and Tobago": "Trinidad and Tobago",
+      "Timor-Leste": "Timor-Leste",
+      "Korea": "South Korea",
+      "Dem. Rep. Korea": "North Korea",
+      "Lao PDR": "Laos",
+      "Brunei Darussalam": "Brunei",
+      "Viet Nam": "Vietnam",
+      "Antigua and Barbuda": "Antigua and Barbuda",
+      "St. Vincent and the Grenadines": "Saint Vincent and the Grenadines",
+      "Saint Lucia": "Saint Lucia",
+      "Grenada": "Grenada",
+      "Dominica": "Dominica",
+      "Saint Kitts and Nevis": "Saint Kitts and Nevis",
+      "São Tomé and Principe": "Sao Tome and Principe",
+      "Cabo Verde": "Cape Verde",
+      "Bahamas": "Bahamas",
+      "Palestine": "Palestine",
+      "West Bank": "Palestine",
+      "Taiwan": "Taiwan",
+      "Hong Kong": "Hong Kong"
+    };
+
+    // =========================================================================
+    // 2. METRIC CONFIGURATION, COLOR SCALES & RANKS
+    // =========================================================================
+    const METRIC_CONFIG = {
+      price: {
+        label: "Water Price (0.33L Bottle, USD)",
+        colors: ["#0e7490", "#0284c7", "#38bdf8", "#fbbf24", "#f97316", "#ef4444"],
+        format: (v) => (v == null ? "No Data" : `$${Number(v).toFixed(2)}`)
+      },
+      totalFreshWater: {
+        label: "Total Fresh Water (m³)",
+        colors: ["#1e3a8a", "#1d4ed8", "#0284c7", "#06b6d4", "#14b8a6", "#34d399"],
+        format: (v) => {
+          if (v == null) return "No Data";
+          if (v >= 1e12) return `${(v / 1e12).toFixed(2)}T m³`;
+          if (v >= 1e9) return `${(v / 1e9).toFixed(2)}B m³`;
+          if (v >= 1e6) return `${(v / 1e6).toFixed(2)}M m³`;
+          return `${Number(v).toLocaleString()} m³`;
+        }
+      },
+      freshWaterPerCapita: {
+        label: "Fresh Water Per Capita (m³/person)",
+        colors: ["#164e63", "#0e7490", "#0891b2", "#06b6d4", "#2dd4bf", "#a7f3d0"],
+        format: (v) => (v == null ? "No Data" : `${Number(v).toLocaleString(undefined, { maximumFractionDigits: 2 })} m³`)
+      },
+      pctGlobalFreshwater: {
+        label: "% of Global Freshwater",
+        colors: ["#312e81", "#3730a3", "#1d4ed8", "#0284c7", "#06b6d4", "#38bdf8"],
+        format: (v) => (v == null ? "No Data" : `${Number(v).toFixed(2)}%`)
+      }
+    };
+
+    const METRIC_SCALES = {};
+    const METRIC_RANKS = {};
+
+    Object.keys(METRIC_CONFIG).forEach((mKey) => {
+      const valid = Object.entries(WATER_DATA)
+        .filter(([, d]) => d[mKey] != null && !isNaN(d[mKey]))
+        .sort((a, b) => b[1][mKey] - a[1][mKey]);
+
+      const rankMap = new Map();
+      valid.forEach(([country], idx) => rankMap.set(country, idx + 1));
+      METRIC_RANKS[mKey] = rankMap;
+
+      const values = valid.map(([, d]) => d[mKey]).sort((a, b) => a - b);
+      METRIC_SCALES[mKey] = d3.scaleQuantile()
+        .domain(values)
+        .range(METRIC_CONFIG[mKey].colors);
+    });
+
+    function getRank(countryKey, metricKey) {
+      const rankMap = METRIC_RANKS[metricKey];
+      if (!rankMap || !rankMap.has(countryKey)) return null;
+      return rankMap.get(countryKey);
+    }
+
+    function buildDatasetContext(userQuery) {
+      const q = (userQuery || "").toLowerCase();
+      const entries = Object.entries(WATER_DATA);
+
+      const topPrice = entries
+        .filter(([, d]) => d.price != null)
+        .sort((a, b) => b[1].price - a[1].price)
+        .slice(0, 5);
+
+      const lowPrice = entries
+        .filter(([, d]) => d.price != null)
+        .sort((a, b) => a[1].price - b[1].price)
+        .slice(0, 5);
+
+      const topTotal = entries
+        .filter(([, d]) => d.totalFreshWater != null)
+        .sort((a, b) => b[1].totalFreshWater - a[1].totalFreshWater)
+        .slice(0, 5);
+
+      const topCapita = entries
+        .filter(([, d]) => d.freshWaterPerCapita != null)
+        .sort((a, b) => b[1].freshWaterPerCapita - a[1].freshWaterPerCapita)
+        .slice(0, 5);
+
+      const matchedCountries = Object.keys(WATER_DATA).filter((c) =>
+        q.includes(c.toLowerCase())
+      );
+
+      let context = `EMBEDDED MAP DATASET SUMMARY (186 Countries — Note: All water prices are in USD for a 0.33 liter bottle):\n`;
+      context += `- Top 5 Highest Water Price (0.33L Bottle, USD): ${topPrice.map(([k, v]) => `${k} ($${v.price.toFixed(2)})`).join(", ")}\n`;
+      context += `- Top 5 Lowest Water Price (0.33L Bottle, USD): ${lowPrice.map(([k, v]) => `${k} ($${v.price.toFixed(2)})`).join(", ")}\n`;
+      context += `- Top 5 Total Fresh Water (m³): ${topTotal.map(([k, v]) => `${k} (${METRIC_CONFIG.totalFreshWater.format(v.totalFreshWater)}, ${v.pctGlobalFreshwater}% global)`).join(", ")}\n`;
+      context += `- Top 5 Fresh Water Per Capita (m³/person): ${topCapita.map(([k, v]) => `${k} (${METRIC_CONFIG.freshWaterPerCapita.format(v.freshWaterPerCapita)})`).join(", ")}\n`;
+
+      if (matchedCountries.length > 0) {
+        context += `\nSPECIFIC MENTIONED/SELECTED COUNTRIES DATA:\n`;
+        matchedCountries.forEach((c) => {
+          const d = WATER_DATA[c];
+          context += `* ${c}: WaterPrice_0.33L_Bottle=${METRIC_CONFIG.price.format(d.price)}, TotalFreshWater=${METRIC_CONFIG.totalFreshWater.format(d.totalFreshWater)}, PerCapita=${METRIC_CONFIG.freshWaterPerCapita.format(d.freshWaterPerCapita)}, GlobalShare=${METRIC_CONFIG.pctGlobalFreshwater.format(d.pctGlobalFreshwater)}\n`;
+        });
+      }
+      return context;
+    }
+
+    // =========================================================================
+    // 3. MAP STATE, D3 PROJECTIONS & RENDERING (GLOBE + FLAT)
+    // =========================================================================
+    let currentMetric = "price";
+    let currentMode = "globe"; // "globe" | "flat"
+    let selectedCountry = null;
+    let worldFeatures = [];
+    let autoSpin = true;
+    let isDragging = false;
+    let spinTimer = null;
+
+    const svg = d3.select("#world-map");
+    const mapLayer = svg.append("g").attr("id", "map-layer");
+    const oceanSphere = mapLayer.append("path").attr("class", "ocean-sphere");
+    const graticulePath = mapLayer.append("path").attr("class", "graticule");
+    const countriesGroup = mapLayer.append("g").attr("id", "countries-group");
+
+    const graticule = d3.geoGraticule10();
+    const globeProjection = d3.geoOrthographic().clipAngle(90).rotate([-20, -25, 0]);
+    const flatProjection = d3.geoNaturalEarth1();
+
+    let activeProjection = globeProjection;
+    let geoPath = d3.geoPath().projection(activeProjection);
+    let baseScale = 260;
+
+    function resolveCountryKey(feature) {
+      const rawName = feature?.properties?.name || "";
+      if (WATER_DATA[rawName]) return rawName;
+      if (COUNTRY_ALIASES[rawName] && WATER_DATA[COUNTRY_ALIASES[rawName]]) {
+        return COUNTRY_ALIASES[rawName];
+      }
+      return rawName;
+    }
+
+    function getFillColor(countryKey) {
+      const record = WATER_DATA[countryKey];
+      if (!record || record[currentMetric] == null) return "#1e293b";
+      return METRIC_SCALES[currentMetric](record[currentMetric]);
+    }
+
+    function updateLegend() {
+      const cfg = METRIC_CONFIG[currentMetric];
+      const scale = METRIC_SCALES[currentMetric];
+      document.getElementById("legend-title").textContent = cfg.label;
+      document.getElementById("legend-gradient").innerHTML = cfg.colors
+        .map((c) => `<div style="background-color: ${c};"></div>`)
+        .join("");
+
+      const domain = scale.domain();
+      const quantiles = scale.quantiles();
+      const ticks = [
+        domain[0],
+        quantiles[1] ?? domain[0],
+        quantiles[3] ?? domain[domain.length - 1],
+        domain[domain.length - 1]
+      ];
+      document.getElementById("legend-ticks").innerHTML = ticks
+        .map((t) => `<span>${cfg.format(t)}</span>`)
+        .join("");
+    }
+
+    function updateMapPaths() {
+      if (currentMode === "globe") {
+        oceanSphere
+          .datum({ type: "Sphere" })
+          .attr("d", geoPath)
+          .attr("fill", "url(#globe-ocean-grad)")
+          .attr("stroke", "rgba(242, 203, 165, 0.45)")
+          .attr("stroke-width", 1.5)
+          .style("display", null);
+      } else {
+        oceanSphere.style("display", "none");
+      }
+
+      graticulePath.datum(graticule).attr("d", geoPath);
+
+      countriesGroup.selectAll("path.country-path")
+        .attr("d", geoPath)
+        .attr("fill", (d) => getFillColor(resolveCountryKey(d)))
+        .classed("country-selected", (d) => resolveCountryKey(d) === selectedCountry);
+    }
+
+    function resizeMap() {
+      const width = window.innerWidth;
+      const height = window.innerHeight;
+      svg.attr("width", width).attr("height", height);
+
+      if (currentMode === "globe") {
+        baseScale = Math.min(width, height) * 0.38;
+        globeProjection.scale(baseScale).translate([width / 2, height / 2]);
+      } else {
+        baseScale = Math.min(width / 5.4, height / 2.9);
+        flatProjection.scale(baseScale).translate([width / 2, height / 1.92]);
+      }
+      updateMapPaths();
+    }
+
+    // Add SVG radial gradient for 3D Globe Ocean depth
+    const defs = svg.append("defs");
+    const oceanGrad = defs.append("radialGradient")
+      .attr("id", "globe-ocean-grad")
+      .attr("cx", "38%")
+      .attr("cy", "32%");
+    oceanGrad.append("stop").attr("offset", "0%").attr("stop-color", "#143852");
+    oceanGrad.append("stop").attr("offset", "65%").attr("stop-color", "#0b2033");
+    oceanGrad.append("stop").attr("offset", "100%").attr("stop-color", "#05101c");
+
+    // Drag & Zoom Interactions for Globe and Flat modes
+    let dragStartCoords = null;
+    let dragStartRotate = null;
+    let dragStartTranslate = null;
+
+    const dragBehavior = d3.drag()
+      .on("start", (event) => {
+        isDragging = true;
+        dragStartCoords = [event.x, event.y];
+        dragStartRotate = globeProjection.rotate();
+        dragStartTranslate = flatProjection.translate();
+      })
+      .on("drag", (event) => {
+        const dx = event.x - dragStartCoords[0];
+        const dy = event.y - dragStartCoords[1];
+
+        if (currentMode === "globe") {
+          const sensitivity = 75 / globeProjection.scale();
+          const newLambda = dragStartRotate[0] + dx * sensitivity;
+          const newPhi = Math.max(-85, Math.min(85, dragStartRotate[1] - dy * sensitivity));
+          globeProjection.rotate([newLambda, newPhi, dragStartRotate[2]]);
+        } else {
+          flatProjection.translate([dragStartTranslate[0] + dx, dragStartTranslate[1] + dy]);
+        }
+        updateMapPaths();
+      })
+      .on("end", () => {
+        isDragging = false;
+      });
+
+    svg.call(dragBehavior);
+
+    // Wheel Zoom for both Globe and Flat modes
+    svg.on("wheel", (event) => {
+      event.preventDefault();
+      const factor = event.deltaY < 0 ? 1.12 : 0.89;
+      const currentScale = activeProjection.scale();
+      const clamped = Math.max(baseScale * 0.65, Math.min(baseScale * 6, currentScale * factor));
+      activeProjection.scale(clamped);
+      updateMapPaths();
+    }, { passive: false });
+
+    function startAutoSpinLoop() {
+      if (spinTimer) spinTimer.stop();
+      spinTimer = d3.timer(() => {
+        if (currentMode === "globe" && autoSpin && !isDragging) {
+          const rot = globeProjection.rotate();
+          globeProjection.rotate([rot[0] + 0.14, rot[1], rot[2]]);
+          updateMapPaths();
+        }
+      });
+    }
+
+    function setProjectionMode(mode) {
+      currentMode = mode;
+      const btnGlobe = document.getElementById("btn-mode-globe");
+      const btnFlat = document.getElementById("btn-mode-flat");
+      const spinBtn = document.getElementById("btn-auto-spin");
+      const spinDiv = document.getElementById("spin-divider");
+
+      if (mode === "globe") {
+        activeProjection = globeProjection;
+        btnGlobe.className = "pixel-btn pixel-btn-active px-2.5 py-1.5 text-[11px] flex items-center gap-1.5";
+        btnFlat.className = "pixel-btn px-2.5 py-1.5 text-[11px] flex items-center gap-1.5";
+        spinBtn.classList.remove("hidden");
+        spinDiv.classList.remove("hidden");
+      } else {
+        activeProjection = flatProjection;
+        btnFlat.className = "pixel-btn pixel-btn-active px-2.5 py-1.5 text-[11px] flex items-center gap-1.5";
+        btnGlobe.className = "pixel-btn px-2.5 py-1.5 text-[11px] flex items-center gap-1.5";
+        spinBtn.classList.add("hidden");
+        spinDiv.classList.add("hidden");
+      }
+      geoPath = d3.geoPath().projection(activeProjection);
+      resizeMap();
+    }
+
+    // =========================================================================
+    // 4. TOOLTIP & COUNTRY PROFILE INSPECTOR
+    // =========================================================================
+    const tooltip = document.getElementById("map-tooltip");
+    const inspector = document.getElementById("country-inspector");
+
+    function showTooltip(event, feature) {
+      const key = resolveCountryKey(feature);
+      const record = WATER_DATA[key];
+      const cfg = METRIC_CONFIG[currentMetric];
+      const val = record ? record[currentMetric] : null;
+      const rank = getRank(key, currentMetric);
+
+      document.getElementById("tooltip-country").textContent = key || "Unknown Territory";
+      document.getElementById("tooltip-metric-label").textContent = cfg.label;
+      document.getElementById("tooltip-value").textContent = cfg.format(val);
+
+      const rankBadge = document.getElementById("tooltip-rank");
+      if (rank != null) {
+        rankBadge.textContent = `#${rank}`;
+        rankBadge.classList.remove("hidden");
+      } else {
+        rankBadge.classList.add("hidden");
+      }
+
+      tooltip.classList.remove("hidden");
+      moveTooltip(event);
+    }
+
+    function moveTooltip(event) {
+      const pad = 16;
+      let left = event.clientX + pad;
+      let top = event.clientY + pad;
+      if (left + 230 > window.innerWidth) left = event.clientX - 230;
+      if (top + 100 > window.innerHeight) top = event.clientY - 100;
+      tooltip.style.left = `${left}px`;
+      tooltip.style.top = `${top}px`;
+    }
+
+    function hideTooltip() {
+      tooltip.classList.add("hidden");
+    }
+
+    function openCountryInspector(countryKey, centerOnMap = false) {
+      if (!WATER_DATA[countryKey]) return;
+      selectedCountry = countryKey;
+      const d = WATER_DATA[countryKey];
+
+      document.getElementById("inspector-name").textContent = countryKey;
+      document.getElementById("insp-price").textContent = METRIC_CONFIG.price.format(d.price);
+      document.getElementById("insp-total").textContent = METRIC_CONFIG.totalFreshWater.format(d.totalFreshWater);
+      document.getElementById("insp-capita").textContent = METRIC_CONFIG.freshWaterPerCapita.format(d.freshWaterPerCapita);
+      document.getElementById("insp-pct").textContent = METRIC_CONFIG.pctGlobalFreshwater.format(d.pctGlobalFreshwater);
+
+      const rPrice = getRank(countryKey, "price");
+      const rTotal = getRank(countryKey, "totalFreshWater");
+      const rCap = getRank(countryKey, "freshWaterPerCapita");
+      const rPct = getRank(countryKey, "pctGlobalFreshwater");
+
+      document.getElementById("insp-price-rank").textContent = rPrice ? `Rank #${rPrice}` : "N/A";
+      document.getElementById("insp-total-rank").textContent = rTotal ? `Rank #${rTotal}` : "N/A";
+      document.getElementById("insp-capita-rank").textContent = rCap ? `Rank #${rCap}` : "N/A";
+      document.getElementById("insp-pct-rank").textContent = rPct ? `Rank #${rPct}` : "N/A";
+
+      document.getElementById("ask-buddy-country-label").textContent = `Ask AquaBuddy about ${countryKey}`;
+
+      inspector.classList.remove("-translate-x-[125%]", "opacity-0");
+      inspector.classList.add("translate-x-0", "opacity-100");
+
+      if (centerOnMap && worldFeatures.length > 0) {
+        const feat = worldFeatures.find((f) => resolveCountryKey(f) === countryKey);
+        if (feat && currentMode === "globe") {
+          const centroid = d3.geoCentroid(feat);
+          autoSpin = false;
+          document.getElementById("spin-label").textContent = "SPIN: OFF";
+          globeProjection.rotate([-centroid[0], -centroid[1], 0]);
+        }
+      }
+      updateMapPaths();
+    }
+
+    function closeCountryInspector() {
+      selectedCountry = null;
+      inspector.classList.add("-translate-x-[125%]", "opacity-0");
+      inspector.classList.remove("translate-x-0", "opacity-100");
+      updateMapPaths();
+    }
+
+    // Load World TopoJSON & Render Countries
+    d3.json("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json")
+      .then((world) => {
+        worldFeatures = topojson.feature(world, world.objects.countries).features;
+
+        countriesGroup.selectAll("path.country-path")
+          .data(worldFeatures)
+          .enter()
+          .append("path")
+          .attr("class", "country-path")
+          .attr("stroke", "rgba(15, 23, 42, 0.85)")
+          .attr("stroke-width", 0.55)
+          .on("mouseenter", (event, d) => showTooltip(event, d))
+          .on("mousemove", (event) => moveTooltip(event))
+          .on("mouseleave", () => hideTooltip())
+          .on("click", (event, d) => {
+            const key = resolveCountryKey(d);
+            if (WATER_DATA[key]) {
+              openCountryInspector(key, false);
+            }
+          });
+
+        updateLegend();
+        resizeMap();
+        startAutoSpinLoop();
+      })
+      .catch((err) => {
+        console.error("Failed to load world map geometry:", err);
+      });
+
+    window.addEventListener("resize", resizeMap);
+
+    // =========================================================================
+    // 5. UI CONTROLS (METRICS, MODES, ZOOM, SEARCH)
+    // =========================================================================
+    document.querySelectorAll(".metric-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        currentMetric = btn.dataset.metric;
+        document.querySelectorAll(".metric-btn").forEach((b) => {
+          b.className = "metric-btn pixel-btn px-2.5 py-1.5 text-[11px] whitespace-nowrap";
+        });
+        btn.className = "metric-btn pixel-btn pixel-btn-active px-2.5 py-1.5 text-[11px] whitespace-nowrap";
+        updateLegend();
+        updateMapPaths();
+      });
+    });
+
+    document.getElementById("btn-mode-globe").addEventListener("click", () => setProjectionMode("globe"));
+    document.getElementById("btn-mode-flat").addEventListener("click", () => setProjectionMode("flat"));
+
+    document.getElementById("btn-zoom-in").addEventListener("click", () => {
+      activeProjection.scale(Math.min(baseScale * 6, activeProjection.scale() * 1.25));
+      updateMapPaths();
+    });
+
+    document.getElementById("btn-zoom-out").addEventListener("click", () => {
+      activeProjection.scale(Math.max(baseScale * 0.65, activeProjection.scale() * 0.8));
+      updateMapPaths();
+    });
+
+    document.getElementById("btn-reset-view").addEventListener("click", () => {
+      if (currentMode === "globe") {
+        globeProjection.rotate([-20, -25, 0]);
+      }
+      resizeMap();
+    });
+
+    document.getElementById("btn-auto-spin").addEventListener("click", () => {
+      autoSpin = !autoSpin;
+      document.getElementById("spin-label").textContent = autoSpin ? "SPIN: ON" : "SPIN: OFF";
+    });
+
+    document.getElementById("close-inspector").addEventListener("click", closeCountryInspector);
+
+    // Search Bar Filtering
+    const searchInput = document.getElementById("country-search");
+    const searchResults = document.getElementById("search-results");
+    const clearSearchBtn = document.getElementById("clear-search");
+    const allCountryNames = Object.keys(WATER_DATA).sort();
+
+    searchInput.addEventListener("input", () => {
+      const q = searchInput.value.trim().toLowerCase();
+      clearSearchBtn.classList.toggle("hidden", q.length === 0);
+      if (!q) {
+        searchResults.classList.add("hidden");
+        return;
+      }
+
+      const matches = allCountryNames.filter((c) => c.toLowerCase().includes(q)).slice(0, 12);
+      if (matches.length === 0) {
+        searchResults.innerHTML = `<div class="px-3 py-2 text-xs text-[#9ec1dc]">No matching country found</div>`;
+      } else {
+        searchResults.innerHTML = matches.map((c) => {
+          const val = METRIC_CONFIG[currentMetric].format(WATER_DATA[c][currentMetric]);
+          return `<button type="button" data-country="${c}" class="search-item w-full text-left px-3 py-2 hover:bg-[#274661] flex items-center justify-between text-xs transition-colors">
+            <span class="font-bold text-[#fff3e6]">${c}</span>
+            <span class="font-mono text-base text-[#5eead4]">${val}</span>
+          </button>`;
+        }).join("");
+      }
+      searchResults.classList.remove("hidden");
+    });
+
+    searchResults.addEventListener("click", (e) => {
+      const item = e.target.closest(".search-item");
+      if (!item) return;
+      const country = item.dataset.country;
+      searchInput.value = country;
+      searchResults.classList.add("hidden");
+      openCountryInspector(country, true);
+    });
+
+    clearSearchBtn.addEventListener("click", () => {
+      searchInput.value = "";
+      clearSearchBtn.classList.add("hidden");
+      searchResults.classList.add("hidden");
+    });
+
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest("#country-search") && !e.target.closest("#search-results")) {
+        searchResults.classList.add("hidden");
+      }
+    });
+
+    // =========================================================================
+    // 6. AQUABUDDY AI ASSISTANT (WATER-ONLY GUARDRAILS + DATASET INTEGRATION)
+    // =========================================================================
+    const buddyDrawer = document.getElementById("buddy-drawer");
+    const chatMessages = document.getElementById("chat-messages");
+    const chatForm = document.getElementById("chat-form");
+    const chatInput = document.getElementById("chat-input");
+    const chatSendBtn = document.getElementById("chat-send-btn");
+    let chatHistory = [];
+
+    function openBuddyDrawer() {
+      buddyDrawer.classList.remove("translate-y-6", "opacity-0", "pointer-events-none");
+      buddyDrawer.classList.add("translate-y-0", "opacity-100", "pointer-events-auto");
+      chatInput.focus();
+    }
+
+    function closeBuddyDrawer() {
+      buddyDrawer.classList.add("translate-y-6", "opacity-0", "pointer-events-none");
+      buddyDrawer.classList.remove("translate-y-0", "opacity-100", "pointer-events-auto");
+    }
+
+    document.getElementById("toggle-buddy-btn").addEventListener("click", () => {
+      if (buddyDrawer.classList.contains("opacity-0")) openBuddyDrawer();
+      else closeBuddyDrawer();
+    });
+
+    document.getElementById("close-buddy-btn").addEventListener("click", closeBuddyDrawer);
+
+    document.getElementById("ask-buddy-country").addEventListener("click", () => {
+      if (!selectedCountry) return;
+      openBuddyDrawer();
+      sendUserMessage(`Tell me about ${selectedCountry}'s freshwater reserves and 0.33L bottled water price.`);
+    });
+
+    document.querySelectorAll(".quick-prompt").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        sendUserMessage(chip.textContent.trim());
+      });
+    });
+
+    function formatSimpleMarkdown(text) {
+      return text
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/\*\*(.+?)\*\*/g, '<strong class="text-[#5eead4] font-bold">$1</strong>')
+        .replace(/\n/g, "<br>");
+    }
+
+    function appendMessageBubble(role, text) {
+      const wrapper = document.createElement("div");
+      if (role === "user") {
+        wrapper.className = "flex justify-end";
+        wrapper.innerHTML = `<div class="bg-[#e76f51] text-[#120b07] font-bold border-2 border-[#ffd8b1] px-3 py-2 max-w-[85%] leading-relaxed">${formatSimpleMarkdown(text)}</div>`;
+      } else {
+        wrapper.className = "flex items-start gap-2.5";
+        wrapper.innerHTML = `
+          <div class="w-6 h-6 bg-[#233d52] border-2 border-[#5eead4] flex items-center justify-center text-[11px] shrink-0 mt-0.5">💧</div>
+          <div class="pixel-subbox px-3 py-2 text-[#f9e3cc] leading-relaxed max-w-[88%]">${formatSimpleMarkdown(text)}</div>
+        `;
+      }
+      chatMessages.appendChild(wrapper);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    function appendTypingIndicator() {
+      const el = document.createElement("div");
+      el.className = "flex items-start gap-2.5";
+      el.innerHTML = `
+        <div class="w-6 h-6 bg-[#233d52] border-2 border-[#5eead4] flex items-center justify-center text-[11px] shrink-0 mt-0.5">💧</div>
+        <div class="pixel-subbox px-3.5 py-2.5 flex items-center gap-1.5">
+          <span class="w-2 h-2 bg-[#5eead4] typing-dot"></span>
+          <span class="w-2 h-2 bg-[#f4a261] typing-dot"></span>
+          <span class="w-2 h-2 bg-[#f48fb1] typing-dot"></span>
+        </div>
+      `;
+      chatMessages.appendChild(el);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+      return el;
+    }
+
+    function isWaterRelatedTopic(query) {
+      const waterKeywords = [
+        "water", "freshwater", "price", "bottle", "0.33", "liter", "litre", "ocean", "sea",
+        "river", "lake", "glacier", "aquifer", "rain", "drought", "flood", "hydro", "sanitation",
+        "desalination", "drink", "thirst", "hydration", "capita", "reserve", "supply", "scarcity",
+        "conserve", "conservation", "pollution", "tap", "well", "groundwater", "ice", "snow",
+        "tsunami", "tide", "marine", "aquatic", "coral", "wetland", "basin", "dam", "irrigation",
+        "compare", "country", "countries", "rank", "highest", "lowest", "cheapest", "priciest", "expensive"
+      ];
+      const q = query.toLowerCase();
+      if (waterKeywords.some((kw) => q.includes(kw))) return true;
+      if (allCountryNames.some((c) => q.includes(c.toLowerCase()))) return true;
+      return false;
+    }
+
+    function generateLocalWaterFallback(userQuery) {
+      const q = userQuery.toLowerCase();
+
+      if (!isWaterRelatedTopic(q)) {
+        return "💧 I'm **AquaBuddy**, and I only answer **water-related** questions! Ask me about global freshwater reserves, 0.33L bottled water prices, oceans, rivers, water conservation, or compare countries on the map.";
+      }
+
+      if (q.includes("priciest") || q.includes("expensive") || q.includes("highest water price")) {
+        return "According to the map dataset, **Switzerland** has the highest water price for a **0.33L bottle** at **$4.58 USD**, followed by **Luxembourg ($3.40)**, **Denmark ($2.92)**, **Norway ($2.69)**, and **Germany ($2.69)**.";
+      }
+      if (q.includes("cheapest") || q.includes("lowest water price")) {
+        return "In our dataset, **Egypt** has the lowest price for a **0.33L bottle of water** at **$0.12 USD**, followed by **Bangladesh ($0.15)**, **Nepal ($0.17)**, **India ($0.18)**, and **Libya ($0.18)**.";
+      }
+      if (q.includes("canada") && q.includes("brazil")) {
+        return "Comparing **Brazil** and **Canada**:\n- **Brazil** ranks **#1** globally in Total Fresh Water with **5.66T m³** (**13.28%** of global freshwater), **27,014.99 m³** per capita, and a 0.33L water bottle price of **$0.65**.\n- **Canada** ranks **#3** in Total Fresh Water with **2.85T m³** (**6.68%** share), boasts a much higher per-capita reserve of **74,529.55 m³**, and has a 0.33L water bottle price of **$1.70**.";
+      }
+      if (q.includes("iceland") || q.includes("guyana") || q.includes("per-capita") || q.includes("per capita")) {
+        return "**Iceland** (**456,351.34 m³/person**) and **Guyana** (**295,530.74 m³/person**) lead the world in **Fresh Water Per Capita** because both nations combine abundant rainfall, glacial/river runoff, and relatively small populations—resulting in massive renewable freshwater per resident.";
+      }
+      if (q.includes("conserve") || q.includes("conservation") || q.includes("save freshwater")) {
+        return "Key ways to conserve freshwater include:\n- **Smart Agriculture:** Drip irrigation and soil-moisture sensors cut farm water waste by up to 50%.\n- **Leak Detection:** Fixing household and municipal pipe leaks saves billions of gallons annually.\n- **Water Reuse:** Recycling greywater and treating wastewater for industrial cooling and landscaping.";
+      }
+
+      const matched = allCountryNames.filter((c) => q.includes(c.toLowerCase()));
+      if (matched.length > 0) {
+        return matched.map((c) => {
+          const d = WATER_DATA[c];
+          return `**${c}** water stats:\n- Water Price (0.33L Bottle): **${METRIC_CONFIG.price.format(d.price)}**\n- Total Fresh Water: **${METRIC_CONFIG.totalFreshWater.format(d.totalFreshWater)}**\n- Fresh Water Per Capita: **${METRIC_CONFIG.freshWaterPerCapita.format(d.freshWaterPerCapita)}**\n- Global Freshwater Share: **${METRIC_CONFIG.pctGlobalFreshwater.format(d.pctGlobalFreshwater)}**`;
+        }).join("\n\n");
+      }
+
+      return "💧 Globally, **Brazil** leads in total freshwater (**5.66T m³**, **13.28%** of the world's supply), **Iceland** leads per capita (**456,351.34 m³**), and **Switzerland** has the highest price for a **0.33L bottle of water** (**$4.58 USD**). Ask me about any specific country on the map!";
+    }
+
+    async function callGeminiWithBackoff(payload) {
+      const apiKey = ""; // Leave empty so Canvas injects it at runtime
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const res = await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          if (res.ok) return await res.json();
+        } catch (e) {
+          // Silently retry on transient errors
+        }
+        await new Promise((r) => setTimeout(r, 1000 * Math.pow(2, attempt)));
+      }
+      return null;
+    }
+
+    async function sendUserMessage(text) {
+      const trimmed = (text || "").trim();
+      if (!trimmed) return;
+
+      chatInput.value = "";
+      chatSendBtn.disabled = true;
+      appendMessageBubble("user", trimmed);
+      const typingEl = appendTypingIndicator();
+
+      const systemInstructionText = `You are AquaBuddy, an enthusiastic and knowledgeable water-focused AI assistant embedded inside an interactive Global Water & Pricing Choropleth Map. You ONLY answer questions related to water—including freshwater resources, water pricing (specifically, all water prices in this dataset represent the cost of a 0.33 liter bottle in USD), hydrology, oceans, rivers, lakes, water scarcity, water conservation, water sanitation, aquatic ecosystems, and the countries/metrics in this dataset. Whenever mentioning water prices from the dataset, clarify that the price is for a 0.33L bottle in USD. If a user asks about anything unrelated to water (such as politics, general trivia, coding, movies, math unrelated to water, etc.), politely decline and steer the conversation back to water topics! Keep responses concise, well-formatted, and engaging.`;
+
+      const datasetContext = buildDatasetContext(
+        selectedCountry ? `${trimmed} ${selectedCountry}` : trimmed
+      );
+
+      chatHistory.push({
+        role: "user",
+        parts: [{ text: `${datasetContext}\n\nUSER QUESTION: ${trimmed}` }]
+      });
+
+      let replyText = null;
+      try {
+        const apiResponse = await callGeminiWithBackoff({
+          contents: chatHistory.slice(-8),
+          systemInstruction: {
+            parts: [{ text: systemInstructionText }]
+          }
+        });
+        replyText = apiResponse?.candidates?.[0]?.content?.parts?.[0]?.text || null;
+      } catch (err) {
+        replyText = null;
+      }
+
+      if (!replyText) {
+        replyText = generateLocalWaterFallback(trimmed);
+      }
+
+      chatHistory.push({
+        role: "model",
+        parts: [{ text: replyText }]
+      });
+
+      typingEl.remove();
+      appendMessageBubble("model", replyText);
+      chatSendBtn.disabled = false;
+      chatInput.focus();
+    }
+
+    chatForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      sendUserMessage(chatInput.value);
+    });
+  </script>
+</body>
+</html>
